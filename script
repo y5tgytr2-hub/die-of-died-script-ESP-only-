@@ -1,0 +1,231 @@
+--====================================================
+-- 🩸 DIE OF DIED | FORSAKEN STYLE ESP HUB
+--====================================================
+
+-- UI
+local Rayfield = loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+local Window = Rayfield:CreateWindow({
+    Name = "🩸 Die of Died | Survival Hub",
+    LoadingTitle = "Forsaken Style",
+    LoadingSubtitle = "ESP Only | Safe",
+    ConfigurationSaving = {Enabled=false}
+})
+
+-- SERVICES
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local LP = Players.LocalPlayer
+
+--====================================================
+-- 👁️ ESP CONFIG
+--====================================================
+local ESPTab = Window:CreateTab("👁️ ESP", 4483362458)
+
+local ESP = {
+    Enabled = false,
+
+    ShowName = true,
+    ShowHP = true,
+    ShowDistance = true,
+
+    NameSize = 14,
+    HPSize = 12,
+    DistSize = 12,
+
+    Teams = {
+        Survivor = Color3.fromRGB(60,255,120),
+        Killer   = Color3.fromRGB(255,60,60),
+        Ghost    = Color3.fromRGB(180,120,255)
+    }
+}
+
+-- STORAGE
+local Highlights = {}
+local Texts = {}
+
+--====================================================
+-- 🧠 ROLE DETECTION (SAFE)
+--====================================================
+local function GetRole(player)
+    local char = player.Character
+    if not char then return "Survivor" end
+
+    -- 🔪 Killer (มีอาวุธ)
+    for _,v in pairs(char:GetChildren()) do
+        if v:IsA("Tool") then
+            local n = v.Name:lower()
+            if n:find("knife") or n:find("weapon") then
+                return "Killer"
+            end
+        end
+    end
+
+    -- 👻 Ghost (ไม่มี humanoid / ตาย)
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then
+        return "Ghost"
+    end
+
+    return "Survivor"
+end
+
+--====================================================
+-- DRAWING TEXT
+--====================================================
+local function NewText()
+    local t = Drawing.new("Text")
+    t.Center = true
+    t.Outline = true
+    t.Font = 2
+    t.Visible = false
+    return t
+end
+
+--====================================================
+-- CREATE / REMOVE ESP
+--====================================================
+local function RemoveESP(p)
+    if Highlights[p] then
+        Highlights[p]:Destroy()
+        Highlights[p] = nil
+    end
+    if Texts[p] then
+        for _,v in pairs(Texts[p]) do
+            v:Remove()
+        end
+        Texts[p] = nil
+    end
+end
+
+local function CreateESP(p)
+    if p == LP then return end
+
+    -- Highlight
+    if not Highlights[p] then
+        local h = Instance.new("Highlight")
+        h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        h.Parent = game:GetService("CoreGui")
+        Highlights[p] = h
+    end
+
+    -- Text
+    if not Texts[p] then
+        Texts[p] = {
+            Name = NewText(),
+            HP   = NewText(),
+            Dist = NewText()
+        }
+    end
+end
+
+-- INIT PLAYERS
+for _,p in pairs(Players:GetPlayers()) do
+    CreateESP(p)
+end
+
+Players.PlayerAdded:Connect(CreateESP)
+Players.PlayerRemoving:Connect(RemoveESP)
+
+--====================================================
+-- 🔄 ESP LOOP (ANTI REMOVE)
+--====================================================
+RunService.RenderStepped:Connect(function()
+    for _,p in pairs(Players:GetPlayers()) do
+        if p == LP then continue end
+
+        local char = p.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+        local hl = Highlights[p]
+        local txt = Texts[p]
+        if not hl or not txt then continue end
+
+        if not ESP.Enabled or not char or not hrp then
+            hl.Enabled = false
+            txt.Name.Visible = false
+            txt.HP.Visible = false
+            txt.Dist.Visible = false
+            continue
+        end
+
+        local role = GetRole(p)
+        local color = ESP.Teams[role]
+
+        -- Highlight
+        hl.Adornee = char
+        hl.FillColor = color
+        hl.OutlineColor = color
+        hl.FillTransparency = 0.5
+        hl.OutlineTransparency = 0
+        hl.Enabled = true
+
+        local pos, onscreen = Camera:WorldToViewportPoint(hrp.Position)
+        if not onscreen then
+            txt.Name.Visible = false
+            txt.HP.Visible = false
+            txt.Dist.Visible = false
+            continue
+        end
+
+        local dist = math.floor((Camera.CFrame.Position - hrp.Position).Magnitude)
+
+        -- NAME
+        if ESP.ShowName then
+            txt.Name.Text =
+                (role=="Killer" and "🔪 " or role=="Ghost" and "👻 " or "👤 ")
+                .. p.Name
+            txt.Name.Size = ESP.NameSize
+            txt.Name.Color = color
+            txt.Name.Position = Vector2.new(pos.X, pos.Y - 40)
+            txt.Name.Visible = true
+        else
+            txt.Name.Visible = false
+        end
+
+        -- HP
+        if ESP.ShowHP and role ~= "Ghost" and hum then
+            txt.HP.Text = "HP "..math.floor(hum.Health)
+            txt.HP.Size = ESP.HPSize
+            txt.HP.Color = Color3.fromRGB(0,255,0)
+            txt.HP.Position = Vector2.new(pos.X, pos.Y + 28)
+            txt.HP.Visible = true
+        else
+            txt.HP.Visible = false
+        end
+
+        -- DIST
+        if ESP.ShowDistance then
+            txt.Dist.Text = dist.."m"
+            txt.Dist.Size = ESP.DistSize
+            txt.Dist.Color = color
+            txt.Dist.Position = Vector2.new(pos.X, pos.Y + 44)
+            txt.Dist.Visible = true
+        else
+            txt.Dist.Visible = false
+        end
+    end
+end)
+
+--====================================================
+-- 🎛️ UI
+--====================================================
+ESPTab:CreateToggle({Name="👁️ Enable ESP", Callback=function(v) ESP.Enabled=v end})
+ESPTab:CreateToggle({Name="🧠 Name", Callback=function(v) ESP.ShowName=v end})
+ESPTab:CreateToggle({Name="❤️ HP", Callback=function(v) ESP.ShowHP=v end})
+ESPTab:CreateToggle({Name="📏 Distance", Callback=function(v) ESP.ShowDistance=v end})
+
+ESPTab:CreateSlider({Name="Name Size", Range={8,24}, Increment=1, CurrentValue=ESP.NameSize, Callback=function(v) ESP.NameSize=v end})
+ESPTab:CreateSlider({Name="HP Size", Range={8,24}, Increment=1, CurrentValue=ESP.HPSize, Callback=function(v) ESP.HPSize=v end})
+ESPTab:CreateSlider({Name="Distance Size", Range={8,24}, Increment=1, CurrentValue=ESP.DistSize, Callback=function(v) ESP.DistSize=v end})
+
+ESPTab:CreateColorPicker({Name="🟢 Survivor Color", Color=ESP.Teams.Survivor, Callback=function(c) ESP.Teams.Survivor=c end})
+ESPTab:CreateColorPicker({Name="🔴 Killer Color", Color=ESP.Teams.Killer, Callback=function(c) ESP.Teams.Killer=c end})
+ESPTab:CreateColorPicker({Name="🟣 Ghost Color", Color=ESP.Teams.Ghost, Callback=function(c) ESP.Teams.Ghost=c end})
+
+Rayfield:Notify({
+    Title = "Die of Died Hub",
+    Content = "ESP Loaded (Forsaken Style)",
+    Duration = 6
+})
